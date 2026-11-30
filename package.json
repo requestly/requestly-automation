@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "description": "Package for using Requestly in automation testing frameworks like Selenium, Playwright, and Puppeteer.",
   "main": "index.js",
+  "files": [
+    "index.js",
+    "extensions/",
+    "tests/"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/requestly/requestly-automation.git"
