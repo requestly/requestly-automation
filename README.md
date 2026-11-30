@@ -277,6 +277,21 @@ async function puppeteerExample() {
 puppeteerExample();
 ```
 
+## Development
+
+Working on this package needs Node.js 20 or newer: two of its dev dependencies, `chromedriver` and `selenium-webdriver`, require it.
+
+The repository's `.npmrc` turns off install scripts, so `npm ci` no longer downloads the browsers the tests use. Install them after `npm ci`:
+
+```bash
+npm ci
+npx puppeteer browsers install chrome
+npx playwright install chromium
+npm test
+```
+
+The Selenium tests need no extra step: Selenium Manager finds or downloads a ChromeDriver for the installed Chrome.
+
 ## Support
 
 - [Documentation](https://docs.requestly.io)
