@@ -20,6 +20,9 @@ CRX_ID = "mdnleldcmiljblolnjhpnblkcekpdkpa"  # chromewebstore.google.com/detail/
 # kPublisherKeyHash in Chromium components/crx_file/crx_verifier.cc (unchanged since CRX3 shipped in 2017).
 # A set, so a future Google key rotation is a one-line addition.
 CWS_PUBLISHER_KEY_SHA256 = {"61f7f2a6bfcf74cd0bc1fe2497cc9b04254c658f79f2145392867ea8366367cf"}
+# CRX3 header field -> DER OID its key must use (in the SPKI's leading AlgorithmIdentifier), as Chromium enforces.
+PROOF_KEY_OID = {2: bytes.fromhex("06092a864886f70d010101"),  # sha256_with_rsa   -> rsaEncryption
+                 3: bytes.fromhex("06072a8648ce3d0201")}       # sha256_with_ecdsa -> id-ecPublicKey
 errors = []
 
 
@@ -63,10 +66,14 @@ def proto_fields(buf):
             i += 4
         elif wire == 2:
             n = varint()
+            if i + n > len(buf):
+                raise ValueError("truncated protobuf field")
             yield tag >> 3, buf[i:i + n]
             i += n
         else:
             raise ValueError(f"unsupported protobuf wire type {wire}")
+        if i > len(buf):  # a fixed-width field ran past the end
+            raise ValueError("truncated protobuf field")
 
 
 def to_id(raw16):
@@ -87,9 +94,12 @@ def check_crx_signature(crx):
     try:
         proofs, signed = [], b""
         for f, v in proto_fields(header):
-            if f in (2, 3):  # sha256_with_rsa, sha256_with_ecdsa: AsymmetricKeyProof{1: key, 2: sig}
+            if f in PROOF_KEY_OID:  # AsymmetricKeyProof{1: key, 2: sig}
                 p = dict(proto_fields(v))
-                proofs.append((p.get(1, b""), p.get(2, b"")))
+                key = p.get(1, b"")
+                if PROOF_KEY_OID[f] not in key[:24]:
+                    return errors.append(f"crx: header field {f} holds the wrong key type (Chrome rejects this)")
+                proofs.append((key, p.get(2, b"")))
             elif f == 10000:  # signed_header_data: SignedData{1: crx_id}
                 signed = v
         crx_id = dict(proto_fields(signed)).get(1, b"")
@@ -181,9 +191,11 @@ def check_xpi():
             with open(os.path.join(t, name), "wb") as fh:
                 fh.write(data)
         signer = os.path.join(t, "signer.pem")
+        # -no-CApath/-no-CAstore: trust ONLY the pinned AMO root, not the system CAs OpenSSL loads by default.
         # -no_check_time: Firefox ignores signing-cert expiry; without it this fails in 2035 on an unchanged file.
         r = openssl("cms", "-verify", "-binary", "-inform", "DER", "-in", f"{t}/rsa", "-content", f"{t}/sf",
-                    "-CAfile", AMO_ROOT, "-purpose", "any", "-no_check_time", "-signer", signer, "-out", os.devnull)
+                    "-CAfile", AMO_ROOT, "-no-CApath", "-no-CAstore", "-purpose", "any", "-no_check_time",
+                    "-signer", signer, "-out", os.devnull)
         if r.returncode != 0:
             return errors.append(f"xpi: Mozilla signature does not verify against pinned AMO root: {r.stderr.strip()}")
         subj = openssl("x509", "-in", signer, "-noout", "-subject", "-nameopt", "RFC2253").stdout
