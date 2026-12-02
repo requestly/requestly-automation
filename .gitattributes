@@ -1,0 +1,2 @@
+# Keep extension files byte-exact: verify_extensions.py compares them to the signed builds.
+extensions/** -text
