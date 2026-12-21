@@ -1,0 +1,20 @@
+name: Verify extension binaries
+
+# No path filter on purpose: this is meant to become a required status check,
+# and path-filtered required checks never report on PRs that skip them.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/verify_extensions.py
